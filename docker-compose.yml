@@ -1,0 +1,67 @@
+version: '3.8'
+
+services:
+  ollama-tagger:
+    build: .
+    volumes:
+      # Mount directory to scan (customize path in .env)
+      - ${INPUT_PATH:-./files-to-scan}:/app/input:ro
+      # Mount output directory (customize path in .env)
+      - ${OUTPUT_PATH:-./output}:/app/output
+    environment:
+      # Ollama configuration from .env file
+      - OLLAMA_HOST=${OLLAMA_HOST:-http://localhost:11434}
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-llama3}
+    command: >
+      python tag_files.py /app/input 
+      --backend ollama 
+      --model ${OLLAMA_MODEL:-llama3}
+      --out /app/output/tagged_files.json 
+      --summary-out /app/output/tag_summary.json
+      --workers ${WORKERS:-8}
+      --max-bytes ${MAX_FILE_SIZE:-5242880}
+      --max-chars ${MAX_CHARS:-4000}
+    env_file:
+      - .env
+    profiles:
+      - tagger
+
+  # Connection test service
+  test-connection:
+    build: .
+    environment:
+      - OLLAMA_HOST=${OLLAMA_HOST:-http://localhost:11434}
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-llama3}
+    command: >
+      python test_ollama_connection.py 
+      --host ${OLLAMA_HOST:-http://localhost:11434}
+      --model ${OLLAMA_MODEL:-llama3}
+    env_file:
+      - .env
+    profiles:
+      - test
+
+  # Optional: Local Ollama service (disabled by default for remote usage)
+  ollama-local:
+    image: ollama/ollama:latest
+    ports:
+      - "${OLLAMA_LOCAL_PORT:-11434}:11434"
+    volumes:
+      - ollama-data:/root/.ollama
+    environment:
+      - OLLAMA_ORIGINS=*
+    profiles:
+      - local-ollama
+    # Uncomment for GPU support
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+volumes:
+  ollama-data:
+
+# No custom network needed for remote Ollama
